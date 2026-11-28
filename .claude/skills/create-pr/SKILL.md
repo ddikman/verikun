@@ -23,7 +23,7 @@ To keep the PR's base current, **rebase onto `origin/main`** before opening it, 
 ## High-level flow
 
 1. Pre-flight — for a user-facing change, write the CHANGELOG entry (an owner or member also bumps the version and cuts the release); commit everything; get the local gate (`npm run build`, `npm test`) green.
-2. Rebase the branch onto `origin/main`, then push.
+2. Rebase the branch onto `origin/main`, check that your changelog entry and version survived it, then push.
 3. Summarise scope from the commit log + diffstat (never the full diff).
 4. Draft the body against `.github/pull_request_template.md`, applying the rules below.
 5. Create the PR as a draft with `gh pr create` (or update an existing one for this branch).
@@ -65,7 +65,13 @@ git fetch origin
 git rebase origin/main
 ```
 
-- If there are conflicts you can't resolve cleanly and correctly, `git rebase --abort` and surface it to the user — don't guess at a resolution. The usual conflict here is the version / `CHANGELOG.md` lines you just bumped (another PR released a version first); resolve it by re-applying your bump on top of the updated `main`, not by hand-merging the numbers.
+- If there are conflicts you can't resolve cleanly and correctly, `git rebase --abort` and surface it to the user — don't guess at a resolution. The usual one is the `package.json` version you just bumped (another PR bumped to a different number first); resolve it by re-applying your bump on top of the updated `main`, not by hand-merging the numbers.
+- **`CHANGELOG.md` never conflicts, so check it yourself.** `.gitattributes` merges it with git's union driver, which keeps both sides' lines without telling you. `git diff origin/main -- CHANGELOG.md` shows what your PR now adds. After every rebase, confirm:
+  1. **Your entry is still in your section** — under your own new `## [X.Y.Z]` heading, or under `## [Unreleased]` if you didn't cut a release. A release another PR cut first can carry your entry into its section with no conflict at all.
+  2. **Your version is still yours** (owners and members). If you bumped but `git diff origin/main -- package.json` no longer shows the `"version"` line, another PR took your number: an identical bump merges silently. Run `git fetch --tags`, then `git tag -l v<version>`:
+     - **Tagged** — it's released. Redo step 1's bump on top of it, and move your entry under a new heading above main's.
+     - **Untagged** — it isn't out yet, so ship in it: no bump of your own, and one `## [X.Y.Z]` heading holding both entries. If the two dates differed, the merge left two headings, and `npm test` fails until you fold them into one.
+- GitHub's PR page ignores `.gitattributes`, so it can show a `CHANGELOG.md` conflict that this rebase clears with no edits. Rebase rather than resolving it in GitHub's web editor.
 - Rebasing rewrites the branch's history, so push with a lease (safe force):
   ```sh
   git push --force-with-lease

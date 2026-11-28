@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+- **Contributor workflow**: rebasing no longer stops on `CHANGELOG.md` conflicts; check your entry
+  afterwards. GitHub's PR page still reports them.
+
 ### Fixed
 - **iOS simulator screenshots** work on simulators with several displays (iPhone Duo), capturing the
   display the app is on, folded or unfolded.
