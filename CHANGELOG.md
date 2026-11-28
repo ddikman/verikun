@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format is based on
 
 ### Fixed
 - **iOS `vk swipe`** honors `--duration` (default 300ms), so it scrolls instead of doing nothing.
+- **iOS simulator screenshots** work on simulators with several displays (iPhone Duo), capturing the
+  display the app is on, folded or unfolded.
+
+### Changed
+- **Contributor workflow**: rebasing no longer stops on `CHANGELOG.md` conflicts; check your entry
+  afterwards. GitHub's PR page still reports them.
 
 ## [0.37.0] - 2026-11-27
 

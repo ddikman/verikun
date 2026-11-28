@@ -1,0 +1,9 @@
+# CHANGELOG.md: every PR adds its line at the top of the same section, so any
+# two open PRs conflicted there on rebase. The union driver keeps both sides'
+# lines instead of stopping. The price: git now edits the file without telling
+# you, including when two PRs cut the same version — once the only conflict
+# that flagged it. After a rebase, check your entry and your version number
+# (CLAUDE.md, "Versioning, changelog & docs"); tests/changelog.test.ts catches
+# a version heading left twice. GitHub's PR page ignores this attribute; local
+# merges and rebases apply it.
+/CHANGELOG.md merge=union
