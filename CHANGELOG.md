@@ -9,6 +9,12 @@ All notable changes to this project are documented here. The format is based on
 ### Fixed
 - **iOS screen size** is in points rather than pixels, for the app's display and orientation, so
   directional `vk swipe`, off-screen detection and auto-scroll use the real screen.
+- **iOS simulator screenshots** work on simulators with several displays (iPhone Duo), capturing the
+  display the app is on, folded or unfolded.
+
+### Changed
+- **Contributor workflow**: rebasing no longer stops on `CHANGELOG.md` conflicts; check your entry
+  afterwards. GitHub's PR page still reports them.
 
 ## [0.37.0] - 2026-11-27
 

@@ -168,6 +168,12 @@ recompiles against the new build; that is intended.
 when the change is released.
 :::
 
+`CHANGELOG.md` is merged with git's union driver, so a rebase keeps both sides' entries instead
+of stopping on a conflict. GitHub's pull-request page doesn't apply it: if it reports a
+`CHANGELOG.md` conflict, run `git rebase origin/main` locally. Because that merge is silent,
+check afterwards that your entry is still under `## [Unreleased]` (or your own version heading)
+and, if you bumped the version, that `main` doesn't already have that number.
+
 ## Releasing to npm
 
 `verikun` is published to the public npm registry by **pushing a tag**;

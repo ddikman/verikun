@@ -39,6 +39,8 @@ Verify with `npm run docs:build` (Node ≥ 22.12 — `nvm use 22` first; CI runs
 
 **A docs-only change** — fixing prose, adding a page, restructuring the site — bumps nothing and needs no version change, but still takes a `## [Unreleased]` entry. Say `No version bump: no CLI behaviour changed.` in the commit body, as commit `76c2f85` does.
 
+**`CHANGELOG.md` merges with git's union driver** (`.gitattributes`), so parallel PRs, which all add their line at the same spot, rebase without a conflict, and git edits the file silently. After a rebase, check that your line is still in your own section, and, if you bumped, that `origin/main` does not already hold your number: an identical bump merges silently in `package.json` too, so nothing else flags it. Tagged → bump again; untagged → share that release under one heading (create-pr's step 2 walks through it). `tests/changelog.test.ts` fails on a version heading left twice. GitHub's PR page ignores the attribute, so a PR can show a conflict there that `git rebase origin/main` clears with no edits.
+
 ### Releasing to npm
 
 `verikun` is published to npm by **pushing a tag** (`.github/workflows/publish.yml`). In the release PR: bump `package.json`'s `version`, `npm run build` (regenerates `version.ts` and `plugin.json`), rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`, and eyeball `npm pack --dry-run`. Once merged:
