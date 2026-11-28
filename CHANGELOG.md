@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+- **`vk drag`** presses, holds (`--hold`, default 800ms), moves and releases, for list reordering and
+  drag-and-drop; `--from/--to` points or `<selector> --to <selector>`.
+
 ### Changed
 - **Contributor workflow**: rebasing no longer stops on `CHANGELOG.md` conflicts; check your entry
   afterwards. GitHub's PR page still reports them.
