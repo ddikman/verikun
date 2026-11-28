@@ -10,6 +10,14 @@ All notable changes to this project are documented here. The format is based on
 - **`vk drag`** presses, holds (`--hold`, default 800ms), moves and releases, for list reordering and
   drag-and-drop; `--from/--to` points or `<selector> --to <selector>`.
 
+### Changed
+- **Contributor workflow**: rebasing no longer stops on `CHANGELOG.md` conflicts; check your entry
+  afterwards. GitHub's PR page still reports them.
+
+### Fixed
+- **iOS simulator screenshots** work on simulators with several displays (iPhone Duo), capturing the
+  display the app is on, folded or unfolded.
+
 ## [0.37.0] - 2026-11-27
 
 ### Added
