@@ -160,6 +160,7 @@ export interface ServerConfig {
   /** Per-device install deadline. A short value keeps the hang path unit-testable; the
    *  production default is INSTALL_DEVICE_TIMEOUT_MS. */
   installAttemptMs?: number;
+  installUploadIdleMs?: number;
   installGraceMs?: number;
 }
 
@@ -654,12 +655,42 @@ export function buildServer(config: ServerConfig): Server {
     sendJson(res, 200, payload);
   }
 
-  async function handleInstall(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  // drainAndHold admits only one installer. Scope cancellation to receiving the
+  // request body: never unlock a device while an executor is still installing.
+  let upload: { token: string; cancel: (reason: string) => void } | undefined;
+
+  async function receiveInstall<T>(req: IncomingMessage, token: string, read: () => Promise<T>): Promise<T> {
+    const idleMs = config.installUploadIdleMs ?? 60_000;
+    let bytes = 0;
+    const cancel = (reason: string) => {
+      req.destroy(new HttpError(408, `install upload ${reason} after ${bytes}/${req.headers['content-length'] ?? '?'} bytes`, 3));
+    };
+    upload = { token, cancel };
+    const timer = setTimeout(() => {
+      // A paused request points to downstream backpressure (e.g. disk writes).
+      const state = req.isPaused() ? 'server paused reads' : 'waiting for input';
+      cancel(`idle for ${idleMs}ms (${state})`);
+    }, idleMs).unref();
+    const progress = (chunk: Buffer) => {
+      bytes += chunk.length;
+      timer.refresh();
+    };
+    req.on('data', progress);
+    try {
+      return await read();
+    } finally {
+      clearTimeout(timer);
+      req.off('data', progress);
+      upload = undefined;
+    }
+  }
+
+  async function handleInstall(req: IncomingMessage, res: ServerResponse, token: string): Promise<void> {
     const fromUrl = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase() === 'application/json';
     let source: URL | undefined;
     let expected = String(req.headers['x-verikun-sha256'] ?? '').toLowerCase();
     if (fromUrl) {
-      const json = await readBody(req, 16 * 1024);
+      const json = await receiveInstall(req, token, () => readBody(req, 16 * 1024));
       let body;
       try { body = JSON.parse(json.toString('utf8')); }
       catch { throw new HttpError(400, 'install: invalid URL request JSON'); }
@@ -706,7 +737,7 @@ export function buildServer(config: ServerConfig): Server {
           digest = downloaded.sha256;
         } finally { res.removeListener('close', cancel); }
       } else {
-        await pipeline(req, counter, createWriteStream(tmpPath));
+        await receiveInstall(req, token, () => pipeline(req, counter, createWriteStream(tmpPath)));
         digest = hasher.digest('hex');
       }
       if (expected && expected !== digest) {
@@ -964,6 +995,7 @@ export function buildServer(config: ServerConfig): Server {
       // A finished client frees its lease so the NEXT run proceeds immediately instead
       // of waiting for heartbeat expiry. Only the holder can release.
       await readBody(req, EXEC_BODY_CAP); // drain
+      if (upload?.token === token) upload.cancel('cancelled by release');
       await restoreOriginals(token);
       const mine = leases.get(token);
       const released = mine !== undefined;
@@ -1123,7 +1155,8 @@ export function buildServer(config: ServerConfig): Server {
         // ages out during a multi-minute upload+install, and the moment `leaseTable.exclusive` is
         // cleared the next `reapLeases` hands its device to a racing job — losing exactly
         // the install-then-suite continuity the lease above exists to provide.
-        return await holdingLease(token, () => handleInstall(req, res));
+        if (req.headers.expect?.toLowerCase() === '100-continue') res.writeContinue();
+        return await holdingLease(token, () => handleInstall(req, res, token));
       });
     }
     throw new HttpError(404, `unknown endpoint ${req.method} ${path}`);
@@ -1187,6 +1220,11 @@ export function buildServer(config: ServerConfig): Server {
             `(${Date.now() - started}ms)${failure}`,
         );
       });
+  });
+  // Suppress Node's automatic 100 until install passes auth and reserves the pool.
+  server.on('checkContinue', (req, res) => {
+    if (req.method !== 'POST' || req.url?.split('?')[0] !== '/v1/install') res.writeContinue();
+    server.emit('request', req, res);
   });
   // A 512 MB upload over a slow link can legitimately exceed Node's 5-minute
   // default request window.
