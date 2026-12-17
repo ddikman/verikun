@@ -101,6 +101,7 @@ function requestWithNodeHttp(
       res.on('error', (e) => finish(() => reject(e)));
       res.on('aborted', () => finish(() => reject(new Error('the server aborted its response'))));
       res.on('end', () => {
+        if (!req.writableFinished) req.destroy();
         const status = res.statusCode ?? 500;
         finish(() => resolve(new Response(Buffer.concat(chunks), { status })));
       });
@@ -111,7 +112,13 @@ function requestWithNodeHttp(
       req.destroy(timeout);
     }, timeoutMs);
     timer.unref?.();
-    req.end(payload);
+    if (headers.expect === '100-continue') {
+      // Node flushes headers immediately with Expect. Older servers automatically
+      // send Continue, so also stop any outstanding write after an early reply.
+      req.once('continue', () => req.end(payload));
+    } else {
+      req.end(payload);
+    }
   });
 }
 
@@ -423,6 +430,7 @@ export function createRemoteBackend(opts: RemoteOpts, health: HealthResponse): R
       }
       const sha256 = createHash('sha256').update(buf).digest('hex');
       const res = await installWhenFree(t, buf, REMOTE_INSTALL_TIMEOUT_MS, {
+        expect: '100-continue',
         'content-type': 'application/octet-stream',
         'x-verikun-ext': ext,
         'x-verikun-sha256': sha256,

@@ -139,7 +139,11 @@ you opt in (below).
 
 `POST /v1/install` requires `--allow-install`; a read-only server refuses builds. It accepts
 single-file `.apk` / `.ipa` uploads, writes to a **server-generated** temp path, and
-verifies a sha256 of the body. Android servers also accept APK download URLs:
+verifies a sha256 of the body. The server cancels an upload after 60 seconds without
+progress or when the uploading run releases the pool. Upgrade both ends to avoid
+sending the file while the pool is busy.
+
+Android servers also accept APK download URLs:
 
 ```sh
 vk install --url "$APK_URL" --sha256 "$APK_SHA256" --server "$VERIKUN_SERVER"

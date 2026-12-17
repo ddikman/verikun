@@ -6,11 +6,14 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.37.1] - 2026-12-18
+
 ### Changed
 - **Contributor workflow**: rebasing no longer stops on `CHANGELOG.md` conflicts; check your entry
   afterwards. GitHub's PR page still reports them.
 
 ### Fixed
+- **`vk install --server`** skips refused uploads and frees the pool on release or after 60 seconds without upload progress. ([#175](https://github.com/ddikman/verikun/issues/175))
 - **iOS simulator screenshots** work on simulators with several displays (iPhone Duo), capturing the
   display the app is on, folded or unfolded.
 

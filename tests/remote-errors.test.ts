@@ -241,3 +241,42 @@ test('remote URL install sends only a JSON descriptor and preserves partial-inst
     await assert.rejects(createRemoteBackend({ url }, health).installFromUrl!('https://storage.example/app.apk'), /updated Android server/);
   } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
 });
+
+test('remote install sends no APK bytes on a 409 and uploads once on retry', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vk-install-retry-'));
+  const app = join(dir, 'app.apk');
+  writeFileSync(app, 'APKBYTES');
+  const previousWait = process.env.VERIKUN_SUITE_DEVICE_WAIT_MIN;
+  process.env.VERIKUN_SUITE_DEVICE_WAIT_MIN = '0.1';
+  const bytes: number[] = [];
+  const server = createServer((_req, res) => {
+    res.writeHead(400);
+    res.end(JSON.stringify({ error: 'expected 100-continue' }));
+  });
+  server.on('checkContinue', (req, res) => {
+    const attempt = bytes.length;
+    bytes.push(0);
+    req.on('data', chunk => { bytes[attempt] += chunk.length; });
+    if (!attempt) {
+      res.writeHead(409);
+      res.end(JSON.stringify({ error: 'all devices leased', exitCode: 3 }));
+      return;
+    }
+    res.writeContinue();
+    req.on('end', () => res.end(JSON.stringify({ ok: true, bytes: 8, sha256: 'test', devices: ['a'] })));
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const backend = createRemoteBackend({ url },
+      { deviceHealth: 1, leaseHold: 1, deviceStates: [], ok: true, version: 'test', platform: 'android', serial: 'a', installEnabled: true });
+    await backend.install(app);
+    assert.deepEqual(bytes, [0, 8]);
+  } finally {
+    if (previousWait === undefined) delete process.env.VERIKUN_SUITE_DEVICE_WAIT_MIN;
+    else process.env.VERIKUN_SUITE_DEVICE_WAIT_MIN = previousWait;
+    server.closeAllConnections();
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

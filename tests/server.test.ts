@@ -1389,3 +1389,41 @@ test('URL install client disconnect cancels the download and frees the pool', as
     assert.equal((await install('run-B')).status, 200);
   } finally { origin.closeAllConnections(); await new Promise<void>(resolve => origin.close(() => resolve())); }
 });
+
+for (const cause of ['idle', 'release'] as const) {
+  test(`install upload interrupted by ${cause} frees the pool before any device work`, { timeout: 5000 }, async () => {
+    let installs = 0;
+    await start({ allowInstall: true, installUploadIdleMs: cause === 'idle' ? 200 : 30_000,
+      onInstall: async () => { installs++; } });
+    const headers = { authorization: `Bearer ${KEY}`, 'x-verikun-ext': 'apk', expect: '100-continue', 'content-length': '100' };
+    const req = request(`${base}/v1/install`, { method: 'POST', headers: { ...headers, 'x-verikun-run': 'run-A' } });
+    req.on('error', () => {}); // the server aborts the partial body
+    let closed = false;
+    req.on('close', () => { closed = true; });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        req.once('continue', resolve);
+        req.once('error', reject);
+      });
+      req.write('partial');
+      if (cause === 'release') {
+        await call('/v1/release', { method: 'POST', token: 'run-B' });
+        await new Promise<void>((resolve, reject) => {
+          const busy = request(`${base}/v1/install`, { method: 'POST', headers: { ...headers, 'x-verikun-run': 'run-B' } }, res => {
+            res.resume();
+            busy.destroy();
+            if (res.statusCode === 409) resolve();
+            else reject(new Error(`expected 409, got ${res.statusCode}`));
+          });
+          busy.on('error', reject);
+          busy.on('continue', () => reject(new Error('busy server invited an upload')));
+        });
+        await call('/v1/release', { method: 'POST', token: 'run-A' });
+      }
+      await until(async () => closed, 'server closed partial upload');
+      assert.equal(installs, 0);
+      assert.equal((await install('run-B')).status, 200);
+      assert.equal(installs, 1);
+    } finally { req.destroy(); }
+  });
+}
